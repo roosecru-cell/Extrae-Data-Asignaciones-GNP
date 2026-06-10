@@ -238,9 +238,9 @@ def extract_data(pdf_file):
 # ─── Excel builder ────────────────────────────────────────────────────────────
 
 COLUMNS = [
-    "No. Siniestro", "Fecha de Atención", "Versión", "Modelo",
-    "Placas", "Nombre / Conductor", "Teléfono", "Correo Electrónico",
-    "Daños a Consecuencia", "CDR"
+    "No. Siniestro", "Versión", "Modelo", "Placas",
+    "Nombre / Conductor", "Teléfono", "Correo Electrónico",
+    "Fecha de Atención", "Daños a Consecuencia", "CDR"
 ]
 
 def build_excel(rows):
@@ -270,7 +270,7 @@ def build_excel(rows):
             cell.border = border
         ws.row_dimensions[row_idx].height = 50
 
-    widths = [16, 14, 40, 8, 12, 30, 24, 32, 55, 45]
+    widths = [16, 40, 8, 12, 30, 24, 32, 14, 55, 45]
     for i, w in enumerate(widths, 1):
         ws.column_dimensions[get_column_letter(i)].width = w
 
