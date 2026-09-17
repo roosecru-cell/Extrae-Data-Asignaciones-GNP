@@ -187,6 +187,25 @@ def extract_data(pdf_file):
             break
     data["Placas"] = placas
 
+    # ── Deducible ─────────────────────────────────────────────────────────
+    deducible = "N/A"
+    for i, line in enumerate(lines):
+        if re.search(r"Deducible\s+Raz[oó]n de no deducible", line, re.IGNORECASE):
+            if i + 1 < len(lines):
+                val = clean(lines[i + 1])
+                # La línea es "Si Tipo de recuperación" o solo "Si" o "No"
+                tok = val.split()[0] if val else "N/A"
+                if tok.lower() in ["si", "sí", "no"]:
+                    deducible = tok.capitalize()
+            break
+        elif re.search(r"^Deducible$", line.strip(), re.IGNORECASE):
+            if i + 1 < len(lines):
+                tok = clean(lines[i + 1]).split()[0]
+                if tok.lower() in ["si", "sí", "no"]:
+                    deducible = tok.capitalize()
+            break
+    data["Deducible"] = deducible
+
     # ── Nombre conductor / asegurado ──────────────────────────────────────
     val = extract_field_after_header(lines,
           ["Nombre del conductor Fecha de nacimiento"],
@@ -238,7 +257,7 @@ def extract_data(pdf_file):
 # ─── Excel builder ────────────────────────────────────────────────────────────
 
 COLUMNS = [
-    "No. Siniestro", "Versión", "Modelo", "Placas",
+    "No. Siniestro", "Versión", "Modelo", "Deducible", "Placas",
     "Nombre / Conductor", "Teléfono", "Correo Electrónico",
     "Fecha de Atención", "Daños a Consecuencia", "CDR"
 ]
@@ -270,7 +289,7 @@ def build_excel(rows):
             cell.border = border
         ws.row_dimensions[row_idx].height = 50
 
-    widths = [16, 40, 8, 12, 30, 24, 32, 14, 55, 45]
+    widths = [16, 40, 8, 12, 10, 30, 24, 32, 14, 55, 45]
     for i, w in enumerate(widths, 1):
         ws.column_dimensions[get_column_letter(i)].width = w
 
@@ -337,3 +356,4 @@ else:
 
 st.markdown("---")
 st.caption("New Roads · Extractor Órdenes de Admisión GNP")
+
