@@ -16,7 +16,12 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-st.title("🚗 Extractor de Órdenes de Admisión GNP")
+from pathlib import Path
+
+LOGO_PATH = Path(__file__).parent / "GNP_Seguros_logo.svg-3.png"
+if LOGO_PATH.exists():
+    st.image(str(LOGO_PATH), width=190)
+st.title("Extractor de Órdenes de Admisión GNP")
 st.caption("Sube uno o varios PDFs de órdenes GNP y descarga un Excel con los datos clave.")
 
 # ─── Helpers ─────────────────────────────────────────────────────────────────
