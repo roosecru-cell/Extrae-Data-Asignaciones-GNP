@@ -301,59 +301,168 @@ def build_excel(rows):
     return buf.getvalue()
 
 
+# ─── Reporte HTML ────────────────────────────────────────────────────────────
+
+import html as _html
+import json
+import hashlib
+import streamlit.components.v1 as components
+
+def build_html(rows):
+    def esc(v):
+        return _html.escape(str(v if v not in (None, "") else "N/A"))
+
+    total = len(rows)
+    con_ded = sum(1 for r in rows if str(r.get("Deducible", "")).lower() in ("sí", "si"))
+    sin_ded = sum(1 for r in rows if str(r.get("Deducible", "")).lower() == "no")
+    pct = lambda n: f"{(n / total * 100 if total else 0):.0f}%"
+
+    head = "<th class='rn'></th>" + "".join(
+        f"<th onclick='s({i})' title='Ordenar'>{esc(c)} <i></i></th>" for i, c in enumerate(COLUMNS)
+    )
+    body = []
+    for n, r in enumerate(rows, 1):
+        tds = "".join(f"<td>{esc(r.get(c))}</td>" for c in COLUMNS)
+        body.append(f"<tr><td class='rn'>{n}</td>{tds}</tr>")
+
+    return f"""<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Órdenes de Admisión GNP</title>
+<style>
+  * {{ box-sizing:border-box; }}
+  body {{ margin:0; font:13px Calibri,Arial,sans-serif; color:#1b1b1f; background:#fff; }}
+  .bar {{ position:sticky; top:0; z-index:5; background:#f3f3f3; border-bottom:1px solid #c8c8c8;
+          padding:10px 14px; display:flex; flex-wrap:wrap; gap:14px; align-items:center; }}
+  .bar h1 {{ font-size:16px; margin:0; color:#C8102E; }}
+  .bar .k {{ color:#555; }} .bar .k b {{ color:#1b1b1f; }}
+  .bar input {{ margin-left:auto; padding:6px 10px; border:1px solid #bbb; width:260px; font:13px Calibri,Arial,sans-serif; }}
+  .wrap {{ overflow:auto; max-height:calc(100vh - 52px); }}
+  table {{ border-collapse:collapse; min-width:100%; }}
+  th, td {{ border:1px solid #d0d0d0; padding:5px 8px; text-align:left; vertical-align:top; }}
+  th {{ position:sticky; top:0; background:#C8102E; color:#fff; cursor:pointer; white-space:nowrap; user-select:none; z-index:2; }}
+  th.rn, td.rn {{ background:#efefef; color:#666; text-align:center; width:38px; position:sticky; left:0; cursor:default; }}
+  th.rn {{ background:#C8102E; z-index:3; }}
+  tbody tr:nth-child(even) td:not(.rn) {{ background:#fdf1f3; }}
+  tbody tr:hover td:not(.rn) {{ background:#ffe3e8; }}
+  td:nth-child(2), td:nth-child(6), td:nth-child(10) {{ white-space:nowrap; }}
+  td:nth-child(3) {{ min-width:240px; }} td:nth-child(7) {{ min-width:200px; }}
+  td:nth-child(9) {{ min-width:200px; }} td:nth-child(11) {{ min-width:420px; }}
+  td:nth-child(12) {{ min-width:180px; }}
+  th i {{ font-style:normal; opacity:.8; }}
+  .hidden {{ display:none; }}
+</style></head>
+<body>
+<div class="bar">
+  <h1>Órdenes de Admisión GNP</h1>
+  <span class="k"><b>{total}</b> órdenes</span>
+  <span class="k">Con deducible: <b>{con_ded}</b> ({pct(con_ded)} de {total})</span>
+  <span class="k">Sin deducible: <b>{sin_ded}</b> ({pct(sin_ded)} de {total})</span>
+  <input id="q" placeholder="Filtrar…" oninput="f()">
+</div>
+<div class="wrap"><table id="t"><thead><tr>{head}</tr></thead><tbody>{''.join(body)}</tbody></table></div>
+<script>
+  function f() {{
+    var q = document.getElementById('q').value.toLowerCase();
+    document.querySelectorAll('#t tbody tr').forEach(function(r) {{
+      r.classList.toggle('hidden', q && r.textContent.toLowerCase().indexOf(q) === -1);
+    }});
+  }}
+  var dir = {{}};
+  function s(c) {{
+    var tb = document.querySelector('#t tbody'), rs = Array.from(tb.rows);
+    dir[c] = !dir[c];
+    rs.sort(function(a, b) {{
+      var x = a.cells[c+1].textContent, y = b.cells[c+1].textContent;
+      return (dir[c] ? 1 : -1) * x.localeCompare(y, 'es', {{numeric:true}});
+    }});
+    rs.forEach(function(r, i) {{ r.cells[0].textContent = i + 1; tb.appendChild(r); }});
+    document.querySelectorAll('th i').forEach(function(e) {{ e.textContent = ''; }});
+    document.querySelectorAll('th')[c+1].querySelector('i').textContent = dir[c] ? '▲' : '▼';
+  }}
+</script></body></html>"""
+
+
 # ─── UI ──────────────────────────────────────────────────────────────────────
 
 uploaded_files = st.file_uploader(
-    "📂 Sube los PDFs de Órdenes de Admisión GNP",
+    "📂 Sube las Órdenes de Admisión GNP (puedes seleccionar varias)",
     type=["pdf"],
-    accept_multiple_files=True
+    accept_multiple_files=True,
 )
 
 if uploaded_files:
-    if st.button("⚡ Extraer datos"):
-        all_rows = []
-        errores = []
-        progress = st.progress(0)
+    # Clave de caché: si no cambian los archivos, no se reprocesa
+    sig = hashlib.md5(
+        "|".join(f"{f.name}:{f.size}" for f in uploaded_files).encode()
+    ).hexdigest()
 
+    if st.session_state.get("sig") != sig:
+        all_rows, errores = [], []
+        bar = st.progress(0, text="Analizando órdenes…")
         for i, f in enumerate(uploaded_files):
             try:
-                row = extract_data(f)
-                all_rows.append(row)
+                all_rows.append(extract_data(f))
             except Exception as e:
                 errores.append(f"❌ `{f.name}` — {e}")
-            progress.progress((i + 1) / len(uploaded_files))
+            bar.progress((i + 1) / len(uploaded_files), text=f"Analizando {i + 1} de {len(uploaded_files)}…")
+        bar.empty()
+        st.session_state.update(sig=sig, rows=all_rows, errores=errores)
 
-        for msg in errores:
-            st.warning(msg)
+    rows = st.session_state.get("rows", [])
+    for msg in st.session_state.get("errores", []):
+        st.warning(msg)
 
-        if all_rows:
-            excel_bytes = build_excel(all_rows)
+    if rows:
+        st.markdown(
+            f'<div class="result-box">✅ <b>{len(rows)} orden(es)</b> procesada(s) de <b>{len(uploaded_files)} PDF(s)</b></div>',
+            unsafe_allow_html=True,
+        )
 
-            st.markdown('<div class="result-box">', unsafe_allow_html=True)
-            st.markdown(f"✅ **{len(all_rows)} orden(es)** procesada(s) de **{len(uploaded_files)} PDF(s)**")
-            st.markdown('</div>', unsafe_allow_html=True)
+        excel_bytes = build_excel(rows)
+        html_report = build_html(rows)
+        out_name = (
+            f"orden_{rows[0]['No. Siniestro']}.xlsx" if len(rows) == 1 else "ordenes_admision_gnp.xlsx"
+        )
 
-            df_show = pd.DataFrame(all_rows)[COLUMNS]
-            st.dataframe(df_show, use_container_width=True, hide_index=True)
-
-            out_name = (
-                f"orden_{all_rows[0]['No. Siniestro']}.xlsx"
-                if len(all_rows) == 1
-                else "ordenes_admision_gnp.xlsx"
-            )
-
+        c1, c2, c3 = st.columns(3)
+        with c1:
             st.download_button(
-                label="📥  Descargar Excel",
-                data=excel_bytes,
-                file_name=out_name,
+                "📥 Descargar Excel", data=excel_bytes, file_name=out_name,
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True
+                use_container_width=True,
             )
-        else:
-            st.error("No se pudo extraer información de ningún PDF.")
+        with c2:
+            # Botón que abre el reporte en una pestaña nueva
+            payload = json.dumps(html_report).replace("</", "<\\/")
+            components.html(
+                f"""
+                <button id="b" style="width:100%;padding:9px 12px;border:1px solid #C8102E;
+                  background:#C8102E;color:#fff;border-radius:8px;font:600 14px Arial,sans-serif;cursor:pointer;">
+                  🌐 Ver en HTML (nueva página)
+                </button>
+                <script>
+                  const html = {payload};
+                  document.getElementById('b').onclick = () => {{
+                    const url = URL.createObjectURL(new Blob([html], {{type:'text/html'}}));
+                    window.open(url, '_blank');
+                  }};
+                </script>""",
+                height=50,
+            )
+        with c3:
+            st.download_button(
+                "💾 Descargar HTML", data=html_report.encode("utf-8"),
+                file_name="ordenes_admision_gnp.html", mime="text/html",
+                use_container_width=True,
+            )
+
+        st.dataframe(pd.DataFrame(rows)[COLUMNS], use_container_width=True, hide_index=True)
+    else:
+        st.error("No se pudo extraer información de ningún PDF.")
 else:
-    st.info("👆 Sube uno o más PDFs de Órdenes de Admisión GNP para comenzar.")
+    st.session_state.pop("sig", None)
+    st.info("👆 Sube uno o más PDFs de Órdenes de Admisión GNP: se analizan automáticamente.")
 
 st.markdown("---")
 st.caption("New Roads · Extractor Órdenes de Admisión GNP")
-
