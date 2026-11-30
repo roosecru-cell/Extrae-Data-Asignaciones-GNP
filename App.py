@@ -425,7 +425,7 @@ if uploaded_files:
             f"orden_{rows[0]['No. Siniestro']}.xlsx" if len(rows) == 1 else "ordenes_admision_gnp.xlsx"
         )
 
-        c1, c2, c3 = st.columns(3)
+        c1, c2 = st.columns(2)
         with c1:
             st.download_button(
                 "📥 Descargar Excel", data=excel_bytes, file_name=out_name,
@@ -449,12 +449,6 @@ if uploaded_files:
                   }};
                 </script>""",
                 height=50,
-            )
-        with c3:
-            st.download_button(
-                "💾 Descargar HTML", data=html_report.encode("utf-8"),
-                file_name="ordenes_admision_gnp.html", mime="text/html",
-                use_container_width=True,
             )
 
         st.dataframe(pd.DataFrame(rows)[COLUMNS], use_container_width=True, hide_index=True)
